@@ -26,8 +26,8 @@ Sistema web en Laravel para conectar artesanos y pequenos productores locales co
 | Checkout y Valoracion | `/comprador/checkout-valoracion` | Login | Error 403 | Acceso |
 
 ## 4. Avances de Branding (Paleta de Colores)
-| Rol del Color | Escala | Codigo HEX |
-| :--- | :--- | :--- |
+| Rol del Color | Escala |
+| :--- | :--- |
 | **Primario** |  `#75329F` |
 | **Secundario** |  `#421C59` |
 | **Acento** |  `#CBA6E3` |
@@ -45,3 +45,11 @@ Para evaluar el sistema con datos reales, ejecute `php artisan migrate:fresh --s
 **Módulo del Cliente (Comprador):**
 - **Correo:** comprador@marketplace.pe
 - **Contraseña:** comprador123
+- **Correo:** comprador2@markerplace.pe
+- **Contraseña:** comprador2123
+
+## 5. Mejoras y Funcionalidades del Cierre Final (v1.0)
+
+* **Gestión de Imágenes de Productos (`ArtesanoController`):** Subida y actualización de fotografías reales (`JPG`, `JPEG`, `PNG`, `WEBP` hasta 2 MB) almacenadas en `public/images/productos/` y visualizadas en el inventario del artesano, el catálogo del comprador y el carrito.
+* **Identidad Visual y Portada de Huánuco (`welcome.blade.php`):** Incorporación de portada artesanal representativa de Huánuco y optimización del tamaño de las vistas previas en las tablas del catálogo (`105x105 px`) e inventario.
+* **Sincronización de Carrito en Sesión y Checkout (`CompradorController`):** Unificación del resumen del carrito con `session('carrito')` y procesamiento transaccional (`DB::transaction`) de múltiples productos con descuento automático de stock y pagos mediante **Yape / Plin**, tarjeta o transferencia.
