@@ -6,6 +6,7 @@ use App\Models\Producto;
 use App\Models\Pedido;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class CompradorController extends Controller
 {
@@ -19,6 +20,7 @@ class CompradorController extends Controller
                 'id'        => $producto->id,
                 'codigo'    => 'ART-' . str_pad((string) $producto->id, 4, '0', STR_PAD_LEFT),
                 'nombre'    => $producto->nombre,
+                'imagen'    => $producto->imagen,
                 'tienda'    => optional($producto->artesano)->name ?? 'Taller Huánuco',
                 'categoria' => $producto->categoria,
                 'region'    => $producto->region ?? 'Huánuco',
@@ -28,30 +30,18 @@ class CompradorController extends Controller
         });
 
         $carritoSesion = session('carrito', []);
-        if (!empty($carritoSesion)) {
-            $carrito = collect($carritoSesion)->map(function ($item) {
-                $unitario = (float) ($item['precio'] ?? 0);
-                $cantidad = (int) ($item['cantidad'] ?? 1);
-                return [
-                    'producto' => $item['nombre'] ?? 'Producto Artesanal',
-                    'cantidad' => $cantidad,
-                    'unitario' => number_format($unitario, 2),
-                    'subtotal' => number_format($unitario * $cantidad, 2),
-                ];
-            });
-        } else {
-            $carrito = Pedido::obtenerPorComprador(Auth::id())->map(function ($pedido) {
-                $cantidad = (int) ($pedido->cantidad ?? 1);
-                $total = (float) ($pedido->total ?? 0);
-                $unitario = $cantidad > 0 ? ($total / $cantidad) : $total;
-                return [
-                    'producto' => optional($pedido->producto)->nombre ?? 'Pedido #' . $pedido->id,
-                    'cantidad' => $cantidad,
-                    'unitario' => number_format($unitario, 2),
-                    'subtotal' => number_format($total, 2),
-                ];
-            });
-        }
+        $carrito = collect($carritoSesion)->map(function ($item) {
+            $unitario = (float) ($item['precio'] ?? 0);
+            $cantidad = (int) ($item['cantidad'] ?? 1);
+
+            return [
+                'producto' => $item['nombre'] ?? 'Producto Artesanal',
+                'imagen'   => $item['imagen'] ?? null,
+                'cantidad' => $cantidad,
+                'unitario' => number_format($unitario, 2),
+                'subtotal' => number_format($unitario * $cantidad, 2),
+            ];
+        })->values();
 
         return view('comprador.catalogo-tabla', compact('catalogo', 'productos', 'categoria', 'carrito'));
     }
@@ -79,10 +69,12 @@ class CompradorController extends Controller
             $nuevaCantidad = min((int) $producto->stock, (int) $carrito[$idKey]['cantidad'] + (int) $validated['cantidad']);
             $carrito[$idKey]['cantidad'] = $nuevaCantidad;
             $carrito[$idKey]['precio'] = (float) $producto->precio;
+            $carrito[$idKey]['imagen'] = $producto->imagen ?? ($carrito[$idKey]['imagen'] ?? null);
         } else {
             $carrito[$idKey] = [
                 'id'       => $producto->id,
                 'nombre'   => $producto->nombre,
+                'imagen'   => $producto->imagen,
                 'precio'   => (float) $producto->precio,
                 'cantidad' => (int) $validated['cantidad'],
             ];
@@ -167,6 +159,7 @@ class CompradorController extends Controller
             return [
                 'id'       => $item['id'],
                 'nombre'   => $item['nombre'],
+                'imagen'   => $item['imagen'] ?? null,
                 'cantidad' => $cantidad,
                 'precio'   => $precio,
                 'subtotal' => $cantidad * $precio,
@@ -185,14 +178,53 @@ class CompradorController extends Controller
 
     public function procesarCheckout(Request $request)
     {
-        $validated = $request->validate([
-            'producto_id'     => 'required|exists:productos,id',
-            'cantidad'        => 'required|integer|min:1',
+        $carritoSesion = session('carrito', []);
+
+        $rules = [
             'direccion_envio' => 'required|string|min:5|max:255',
             'metodo_pago'     => 'required|string|in:Yape / Plin,Tarjeta,Transferencia',
             'calificacion'    => 'nullable|integer|min:1|max:5',
             'resena'          => 'nullable|string|max:500',
-        ]);
+        ];
+
+        if (empty($carritoSesion)) {
+            $rules['producto_id'] = 'required|exists:productos,id';
+            $rules['cantidad']    = 'required|integer|min:1';
+        }
+
+        $validated = $request->validate($rules);
+        $validated['user_id'] = Auth::id();
+
+        if (!empty($carritoSesion)) {
+            $totalGeneral = 0;
+
+            DB::transaction(function () use ($carritoSesion, $validated, &$totalGeneral) {
+                foreach ($carritoSesion as $item) {
+                    $producto = Producto::lockForUpdate()->findOrFail($item['id']);
+                    $cantidad = (int) ($item['cantidad'] ?? 1);
+
+                    if ($producto->stock < $cantidad) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'cantidad' => "Stock insuficiente para {$producto->nombre}. Disponibles: {$producto->stock} uds.",
+                        ]);
+                    }
+
+                    $datosPedido = array_merge($validated, [
+                        'producto_id' => $producto->id,
+                        'cantidad'    => $cantidad,
+                    ]);
+
+                    $pedido = Pedido::registrarPedido($datosPedido, $producto);
+                    $totalGeneral += (float) $pedido->total;
+                }
+            });
+
+            session()->forget('carrito');
+
+            return redirect()
+                ->route('comprador.checkout')
+                ->with('success', "Compra del carrito registrada con éxito ({$validated['metodo_pago']}) por un total de S/ " . number_format($totalGeneral, 2) . ".");
+        }
 
         $producto = Producto::findOrFail($validated['producto_id']);
 
@@ -202,12 +234,10 @@ class CompradorController extends Controller
                 ->withErrors(['cantidad' => "Stock insuficiente. Solo quedan {$producto->stock} unidades disponibles."]);
         }
 
-        $validated['user_id'] = Auth::id();
         $pedido = Pedido::registrarPedido($validated, $producto);
-        session()->forget('carrito');
 
         return redirect()
             ->route('comprador.checkout')
-            ->with('success', "Compra registrada con exito ({$validated['metodo_pago']})! Pedido #{$pedido->id} por S/ " . number_format($pedido->total, 2));
+            ->with('success', "Compra registrada con éxito ({$validated['metodo_pago']})! Pedido #{$pedido->id} por S/ " . number_format($pedido->total, 2));
     }
 }

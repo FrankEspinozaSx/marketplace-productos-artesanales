@@ -33,6 +33,28 @@ class ArtesanoController extends Controller
         ];
     }
 
+    private function guardarImagenProducto(Request $request): ?string
+    {
+        if (!$request->hasFile('imagen')) {
+            return null;
+        }
+
+        $archivo = $request->file('imagen');
+        $nombreBase = pathinfo($archivo->getClientOriginalName(), PATHINFO_FILENAME);
+        $nombreLimpio = preg_replace('/[^A-Za-z0-9_-]/', '_', $nombreBase);
+        $extension = strtolower($archivo->getClientOriginalExtension());
+        $nombreFinal = time() . '_' . ($nombreLimpio ?: 'producto') . '.' . $extension;
+
+        $destino = public_path('images/productos');
+        if (!is_dir($destino)) {
+            mkdir($destino, 0755, true);
+        }
+
+        $archivo->move($destino, $nombreFinal);
+
+        return 'images/productos/' . $nombreFinal;
+    }
+
     public function indexProductos()
     {
         $productos = Producto::obtenerTodos();
@@ -59,9 +81,13 @@ class ArtesanoController extends Controller
             'descripcion' => 'nullable|string|max:500',
             'precio'      => 'required|numeric|min:1',
             'stock'       => 'required|integer|min:1',
+            'imagen'      => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
 
+        $rutaImagen = $this->guardarImagenProducto($request);
+
         $validated['region']  = $validated['region'] ?: 'Huánuco';
+        $validated['imagen']  = $rutaImagen;
         $validated['user_id'] = Auth::id();
 
         Producto::registrarProducto($validated);
@@ -139,12 +165,16 @@ class ArtesanoController extends Controller
             'descripcion' => 'nullable|string|max:500',
             'precio'      => 'required|numeric|min:1',
             'stock'       => 'required|integer|min:0',
+            'imagen'      => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
+
+        $nuevaImagen = $this->guardarImagenProducto($request);
 
         $producto->update([
             'nombre'      => $validated['nombre'],
             'categoria'   => $validated['categoria'],
             'region'      => $validated['region'] ?: ($producto->region ?: 'Huánuco'),
+            'imagen'      => $nuevaImagen ?? $producto->imagen,
             'descripcion' => $validated['descripcion'] ?? $producto->descripcion,
             'precio'      => $validated['precio'],
             'stock'       => $validated['stock'],

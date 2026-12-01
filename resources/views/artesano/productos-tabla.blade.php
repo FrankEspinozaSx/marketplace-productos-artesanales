@@ -18,6 +18,7 @@
         <thead class="thead-branding">
             <tr>
                 <th>ID</th>
+                <th>Imagen</th>
                 <th>Nombre del Producto</th>
                 <th>Categoria</th>
                 <th>Region</th>
@@ -30,6 +31,18 @@
             @forelse($productos as $prod)
                 <tr>
                     <td>#{{ $prod->id }}</td>
+                    <td>
+                        @if(!empty($prod->imagen))
+                            <img
+                                src="{{ asset($prod->imagen) }}"
+                                alt="{{ $prod->nombre }}"
+                                class="rounded border"
+                                style="width: 56px; height: 56px; object-fit: cover;"
+                            >
+                        @else
+                            <span class="badge bg-light text-muted border">Sin foto</span>
+                        @endif
+                    </td>
                     <td class="fw-bold">{{ $prod->nombre }}</td>
                     <td>{{ $prod->categoria }}</td>
                     <td><span class="badge badge-acento">{{ $prod->region ?: 'Huánuco' }}</span></td>
@@ -53,7 +66,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="7" class="text-center text-muted py-4">No hay productos registrados todavía.</td>
+                    <td colspan="8" class="text-center text-muted py-4">No hay productos registrados todavía.</td>
                 </tr>
             @endforelse
         </tbody>

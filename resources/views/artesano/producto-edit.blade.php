@@ -1,77 +1,89 @@
 ﻿@extends('layouts.marketplace')
 
 @section('contenido')
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <div>
-        <h3 class="encabezado-vista fw-bold mb-0">Editar Producto y Stock</h3>
-        <small class="text-muted">Región: {{ $producto->region ?: 'Huánuco' }} — ID #{{ $producto->id }}</small>
+<div class="bg-white border rounded-3 shadow-sm p-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h4 class="fw-bold mb-1" style="color: var(--color-secundario);">Editar Producto Artesanal</h4>
+            <p class="text-muted small mb-0">Actualiza precio, stock, descripción o fotografía del producto.</p>
+        </div>
+        <a href="{{ route('artesano.productos.index') }}" class="btn btn-outline-secondary btn-sm">
+            Volver al Inventario
+        </a>
     </div>
-    <a href="{{ route('artesano.productos.index') }}" class="btn btn-outline-secondary">Volver al Inventario</a>
-</div>
 
-@if($errors->any())
-    <div class="alert alert-danger">
-        <ul class="mb-0">
-            @foreach($errors->all() as $error)
-                <li>{{ $error }}</li>
-            @endforeach
-        </ul>
-    </div>
-@endif
+    @if ($errors->any())
+        <div class="alert alert-danger">
+            <ul class="mb-0 small">
+                @foreach ($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
 
-<div class="bg-white p-4 border rounded shadow-sm">
-    <form action="{{ route('artesano.productos.update', $producto->id) }}" method="POST">
+    <form action="{{ route('artesano.productos.update', $producto->id) }}" method="POST" enctype="multipart/form-data">
         @csrf
         @method('PUT')
 
         <div class="row g-3">
             <div class="col-md-6">
-                <label class="form-label fw-semibold">Nombre del Producto</label>
+                <label class="form-label fw-semibold">Nombre del Producto *</label>
                 <input type="text" name="nombre" class="form-control" value="{{ old('nombre', $producto->nombre) }}" required>
             </div>
 
-            <div class="col-md-6">
-                <label class="form-label fw-semibold">Categoria</label>
+            <div class="col-md-3">
+                <label class="form-label fw-semibold">Categoría *</label>
                 <select name="categoria" class="form-select" required>
-                    @foreach($categorias as $cat)
-                        <option value="{{ $cat }}" {{ old('categoria', $producto->categoria) === $cat ? 'selected' : '' }}>
-                            {{ $cat }}
-                        </option>
+                    @foreach ($categorias as $cat)
+                        <option value="{{ $cat }}" {{ old('categoria', $producto->categoria) === $cat ? 'selected' : '' }}>{{ $cat }}</option>
                     @endforeach
                 </select>
             </div>
 
-            <div class="col-md-4">
-                <label class="form-label fw-semibold">Region de Origen</label>
+            <div class="col-md-3">
+                <label class="form-label fw-semibold">Región de Origen</label>
                 <select name="region" class="form-select">
-                    @foreach($regiones as $reg)
-                        <option value="{{ $reg }}" {{ old('region', $producto->region ?: 'Huánuco') === $reg ? 'selected' : '' }}>
-                            {{ $reg }}
-                        </option>
+                    @foreach ($regiones as $reg)
+                        <option value="{{ $reg }}" {{ old('region', $producto->region ?? 'Huánuco') === $reg ? 'selected' : '' }}>{{ $reg }}</option>
                     @endforeach
                 </select>
             </div>
 
-            <div class="col-md-4">
-                <label class="form-label fw-semibold">Precio (S/)</label>
+            <div class="col-md-3">
+                <label class="form-label fw-semibold">Precio (S/) *</label>
                 <input type="number" step="0.01" min="1" name="precio" class="form-control" value="{{ old('precio', $producto->precio) }}" required>
             </div>
 
-            <div class="col-md-4">
-                <label class="form-label fw-semibold">Stock Disponible (unidades)</label>
+            <div class="col-md-3">
+                <label class="form-label fw-semibold">Stock Disponible *</label>
                 <input type="number" min="0" name="stock" class="form-control" value="{{ old('stock', $producto->stock) }}" required>
-                <small class="text-muted">Aumenta aquí cuando repongas inventario.</small>
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label fw-semibold">Cambiar Imagen (opcional)</label>
+                <input type="file" name="imagen" class="form-control" accept="image/jpeg,image/png,image/webp">
+                @if (!empty($producto->imagen))
+                    <div class="mt-2 d-flex align-items-center gap-2">
+                        <img src="{{ asset($producto->imagen) }}" alt="{{ $producto->nombre }}" class="rounded border" style="width: 56px; height: 56px; object-fit: cover;">
+                        <span class="small text-muted">Imagen actual conservada si no eliges otra.</span>
+                    </div>
+                @endif
             </div>
 
             <div class="col-12">
-                <label class="form-label fw-semibold">Descripcion e Historia de la Pieza</label>
+                <label class="form-label fw-semibold">Descripción Artesanal</label>
                 <textarea name="descripcion" rows="3" class="form-control">{{ old('descripcion', $producto->descripcion) }}</textarea>
             </div>
         </div>
 
         <div class="mt-4 d-flex gap-2">
-            <button type="submit" class="btn btn-primario">Guardar Cambios</button>
-            <a href="{{ route('artesano.productos.index') }}" class="btn btn-light border">Cancelar</a>
+            <button type="submit" class="btn btn-primario px-4 fw-semibold">
+                Actualizar Producto
+            </button>
+            <a href="{{ route('artesano.productos.index') }}" class="btn btn-light border">
+                Cancelar
+            </a>
         </div>
     </form>
 </div>

@@ -15,6 +15,7 @@ class Producto extends Model
         'nombre',
         'categoria',
         'region',
+        'imagen',
         'descripcion',
         'precio',
         'stock',
@@ -29,6 +30,15 @@ class Producto extends Model
     public function getRegionEtiquetaAttribute(): string
     {
         return !empty($this->region) ? $this->region : 'Huánuco';
+    }
+
+    public function getImagenUrlAttribute(): ?string
+    {
+        if (empty($this->imagen)) {
+            return null;
+        }
+
+        return asset(ltrim($this->imagen, '/'));
     }
 
     public static function obtenerTodos(): Collection
@@ -50,6 +60,7 @@ class Producto extends Model
     public static function registrarProducto(array $datos): self
     {
         $datos['region'] = !empty($datos['region']) ? $datos['region'] : 'Huánuco';
+        $datos['imagen'] = !empty($datos['imagen']) ? $datos['imagen'] : null;
 
         return self::create($datos);
     }
