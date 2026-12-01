@@ -1,60 +1,187 @@
-﻿<?php
+<?php
 
 namespace App\Http\Controllers;
 
+use App\Models\Producto;
+use App\Models\Pedido;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 class ArtesanoController extends Controller
 {
-    public function metricas()
+    private function listaCategorias(): array
     {
-        $resumenMetricas = [
-            'ventas_mes' => 'S/ 2,480.00',
-            'pedidos_pendientes' => 4,
-            'productos_activos' => 12,
-            'calificacion' => '4.9 / 5.0'
+        return [
+            'Ceramica',
+            'Manualidad',
+            'Textileria',
+            'Joyería y Plata',
+            'Tallado en Madera',
+            'Gastronomía Artesanal',
         ];
+    }
 
-        $pedidosRecibidos = [
-            ['codigo' => 'PED-101', 'cliente' => 'Carlos Ruiz', 'producto' => 'Manta Bordada Huanuco', 'cantidad' => 1, 'total' => 'S/ 120.00', 'estado' => 'En Preparacion'],
-            ['codigo' => 'PED-102', 'cliente' => 'Lucia Torres', 'producto' => 'Vasija Ceremonial Arcilla', 'cantidad' => 2, 'total' => 'S/ 170.00', 'estado' => 'Enviado'],
-            ['codigo' => 'PED-103', 'cliente' => 'Pedro Diaz', 'producto' => 'Mascara Negritos Tallada', 'cantidad' => 1, 'total' => 'S/ 150.00', 'estado' => 'Entregado'],
+    private function listaRegiones(): array
+    {
+        return [
+            'Huánuco',
+            'Amarilis',
+            'Pillco Marca',
+            'Tingo María',
+            'Ambo',
+            'Dos de Mayo',
         ];
+    }
 
-        return view('artesano.metricas', compact('resumenMetricas', 'pedidosRecibidos'));
+    private function guardarImagenProducto(Request $request): ?string
+    {
+        if (!$request->hasFile('imagen')) {
+            return null;
+        }
+
+        $archivo = $request->file('imagen');
+        $nombreBase = pathinfo($archivo->getClientOriginalName(), PATHINFO_FILENAME);
+        $nombreLimpio = preg_replace('/[^A-Za-z0-9_-]/', '_', $nombreBase);
+        $extension = strtolower($archivo->getClientOriginalExtension());
+        $nombreFinal = time() . '_' . ($nombreLimpio ?: 'producto') . '.' . $extension;
+
+        $destino = public_path('images/productos');
+        if (!is_dir($destino)) {
+            mkdir($destino, 0755, true);
+        }
+
+        $archivo->move($destino, $nombreFinal);
+
+        return 'images/productos/' . $nombreFinal;
     }
 
     public function indexProductos()
     {
-        $productos = [
-            ['id' => 1, 'nombre' => 'Manta Bordada Tradicional', 'categoria' => 'Textileria', 'region' => 'Huanuco', 'precio' => 'S/ 120.00', 'stock' => 8],
-            ['id' => 2, 'nombre' => 'Vasija de Arcilla Roja', 'categoria' => 'Ceramica', 'region' => 'Huanuco', 'precio' => 'S/ 85.00', 'stock' => 5],
-            ['id' => 3, 'nombre' => 'Retablo Ayacuchano Clasico', 'categoria' => 'Tallado', 'region' => 'Ayacucho', 'precio' => 'S/ 140.00', 'stock' => 3],
-        ];
-
+        $productos = Producto::obtenerTodos();
         return view('artesano.productos-tabla', compact('productos'));
     }
 
     public function createProducto()
     {
-        $categorias = ['Textileria', 'Ceramica', 'Tallado en Madera', 'Joyeria Artesanal'];
-        $regiones = ['Huanuco', 'Cusco', 'Ayacucho', 'Puno', 'Junin'];
+        $categorias = $this->listaCategorias();
+        $regiones = $this->listaRegiones();
 
         return view('artesano.producto-form', compact('categorias', 'regiones'));
     }
 
     public function storeProducto(Request $request)
     {
-        $request->validate([
-            'nombre_tienda' => 'required|min:3',
-            'nombre_producto' => 'required|min:4',
-            'categoria' => 'required',
-            'region' => 'required',
-            'precio' => 'required|numeric|min:1',
-            'stock' => 'required|integer|min:1',
-            'descripcion' => 'required|min:10',
+        $nombre = $request->input('nombre_producto') ?? $request->input('nombre');
+        $request->merge(['nombre' => $nombre]);
+
+        $validated = $request->validate([
+            'nombre'      => 'required|string|max:150',
+            'categoria'   => 'required|string|max:80',
+            'region'      => 'nullable|string|max:80',
+            'descripcion' => 'nullable|string|max:500',
+            'precio'      => 'required|numeric|min:1',
+            'stock'       => 'required|integer|min:1',
+            'imagen'      => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
 
-        return back()->with('exito', 'Formulario validado correctamente (Hito 1 sin insercion en BD).');
+        $rutaImagen = $this->guardarImagenProducto($request);
+
+        $validated['region']  = $validated['region'] ?: 'Huánuco';
+        $validated['imagen']  = $rutaImagen;
+        $validated['user_id'] = Auth::id();
+
+        Producto::registrarProducto($validated);
+
+        return redirect()
+            ->route('artesano.productos.index')
+            ->with('success', 'Producto artesanal registrado correctamente en la base de datos.');
+    }
+
+    public function destroyProducto(Producto $producto)
+    {
+        $producto->delete();
+
+        return redirect()
+            ->route('artesano.productos.index')
+            ->with('success', 'Producto eliminado correctamente.');
+    }
+
+    public function metricas()
+    {
+        $pedidos = Pedido::obtenerTodosConDetalle();
+        $totalVentas = $pedidos->sum('total');
+        $totalPedidos = $pedidos->count();
+        $totalProductos = Producto::count();
+
+        $resumenMetricas = [
+            'ventas_mes'         => 'S/ ' . number_format((float) $totalVentas, 2),
+            'pedidos_pendientes' => $pedidos->where('estado', '!=', 'Entregado')->count(),
+            'productos_activos'  => $totalProductos,
+            'calificacion'       => '4.9 ★',
+            'reputacion'         => '4.9 ★ (' . $totalPedidos . ' pedidos)',
+        ];
+
+        $pedidosRecibidos = $pedidos->map(function ($pedido) {
+            $cantidad = $pedido->cantidad ?? 1;
+
+            return [
+                'codigo'   => 'PED-' . str_pad((string) $pedido->id, 4, '0', STR_PAD_LEFT),
+                'cliente'  => optional($pedido->comprador)->name ?? optional($pedido->user)->name ?? 'Cliente',
+                'producto' => optional($pedido->producto)->nombre ?? 'Artesanía Huánuco',
+                'cantidad' => $cantidad,
+                'cant'     => $cantidad,
+                'total'    => 'S/ ' . number_format((float) ($pedido->total ?? 0), 2),
+                'estado'   => $pedido->estado ?? 'Pagado',
+            ];
+        });
+
+        return view('artesano.metricas', compact(
+            'pedidos',
+            'totalVentas',
+            'totalPedidos',
+            'totalProductos',
+            'resumenMetricas',
+            'pedidosRecibidos'
+        ));
+    }
+
+    public function editProducto(Producto $producto)
+    {
+        $categorias = $this->listaCategorias();
+        $regiones = $this->listaRegiones();
+
+        return view('artesano.producto-edit', compact('producto', 'categorias', 'regiones'));
+    }
+
+    public function updateProducto(Request $request, Producto $producto)
+    {
+        $nombre = $request->input('nombre_producto') ?? $request->input('nombre');
+        $request->merge(['nombre' => $nombre]);
+
+        $validated = $request->validate([
+            'nombre'      => 'required|string|max:150',
+            'categoria'   => 'required|string|max:80',
+            'region'      => 'nullable|string|max:80',
+            'descripcion' => 'nullable|string|max:500',
+            'precio'      => 'required|numeric|min:1',
+            'stock'       => 'required|integer|min:0',
+            'imagen'      => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
+        ]);
+
+        $nuevaImagen = $this->guardarImagenProducto($request);
+
+        $producto->update([
+            'nombre'      => $validated['nombre'],
+            'categoria'   => $validated['categoria'],
+            'region'      => $validated['region'] ?: ($producto->region ?: 'Huánuco'),
+            'imagen'      => $nuevaImagen ?? $producto->imagen,
+            'descripcion' => $validated['descripcion'] ?? $producto->descripcion,
+            'precio'      => $validated['precio'],
+            'stock'       => $validated['stock'],
+        ]);
+
+        return redirect()
+            ->route('artesano.productos.index')
+            ->with('success', 'Producto y stock actualizados correctamente.');
     }
 }
